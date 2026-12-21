@@ -14,7 +14,7 @@ Crews' voice, and tracks totals, badges, fruit milestones, and a raffle-style
 item drop system. There is also a "challenge mode" where Terry grinds out a
 secret rep target over 12 hours and users try to beat him.
 
-**Not a git repo.** No GitHub remote exists for this project as of 2026-12-20.
+**Repo:** https://github.com/Breakfast404/terrycrews (public, `main`).
 There is no test suite, no CI, and no linter config. Verification is manual:
 `python -m py_compile bot.py`, then restart and watch `bot.log`.
 
@@ -28,6 +28,9 @@ There is no test suite, no CI, and no linter config. Verification is manual:
 | `bot.log` | stdout+stderr from the LaunchAgent. Append-only, already ~1.5 MB |
 | `.env` | `DISCORD_BOT_TOKEN`. Not committed anywhere |
 | `restart-bot.command` | Double-clickable launchctl unload/load |
+| `update-bot.sh` | Pull-and-restart deploy script, run on a 5-min timer |
+| `launchd/` | Copies of both LaunchAgent plists (live copies are in `~/Library/LaunchAgents/`) |
+| `update.log` | Deploy history: what was pulled, restarted, or aborted |
 | `.venv/` | Python 3.9. **Must** use `./.venv/bin/python`, not system/conda python |
 
 `TRACKED_CHANNEL_ID = 1503413791231316038` is hardcoded at the top of `bot.py`.
@@ -123,9 +126,16 @@ replace this with a live timer.
 
 ## Operational gotchas
 
-- **Restart is required after any edit.** `launchctl unload && load` on
-  `~/Library/LaunchAgents/com.bcasey.terrybot.plist`, or double-click
-  `restart-bot.command`. The bot does not hot-reload.
+- **Push-to-deploy.** Two LaunchAgents: `com.bcasey.terrybot` runs the bot,
+  `com.bcasey.terrybot-updater` runs `update-bot.sh` every 300s to fetch
+  `origin/main`, fast-forward, `py_compile` as a gate, and
+  `launchctl kickstart -k` the bot. Copies of both plists live in `launchd/`;
+  the live ones are in `~/Library/LaunchAgents/`. **The owner deploys by
+  pushing to GitHub, not by editing this Mac** — leaving the tree dirty here
+  blocks every future auto-update, so don't commit local experiments.
+- **Restart is required after any edit.** The bot does not hot-reload. Locally:
+  `./update-bot.sh`, double-click `restart-bot.command`, or
+  `launchctl kickstart -k gui/501/com.bcasey.terrybot`.
 - **Catch-up on startup.** `on_ready` calls `catch_up_channel()`, which walks the
   last 200 messages and processes anything lacking a bot reaction. The reaction
   *is* the idempotency marker — if you ever stop reacting to a message, it will

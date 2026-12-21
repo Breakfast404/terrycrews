@@ -95,7 +95,46 @@ launchctl load ~/Library/LaunchAgents/com.bcasey.terrybot.plist
 Turn off auto-start permanently: run the `unload` command above, then delete
 `~/Library/LaunchAgents/com.bcasey.terrybot.plist`.
 
-### After editing `bot.py`
+### Deploying a change (push-to-deploy)
+
+This Mac is a deploy target, not a workspace: push to
+[GitHub](https://github.com/Breakfast404/terrycrews) and it picks the change up
+on its own.
+
+```bash
+git push                      # from wherever you edit
+```
+
+A second LaunchAgent (`com.bcasey.terrybot-updater`) runs `update-bot.sh` every
+**5 minutes**. When `origin/main` is ahead it fast-forwards, syntax-checks
+`bot.py`, installs new `requirements.txt` deps if that file changed, and restarts
+the bot. Docs-only pushes don't trigger a restart.
+
+Worst case your change is live 5 minutes after the push. To apply it right now:
+
+```bash
+./update-bot.sh
+```
+
+Watch what the updater is doing:
+
+```bash
+tail -f update.log
+```
+
+A push that breaks `bot.py` **will not take the bot down** — the updater
+compiles it first and leaves the running process alone on the old code, logging
+the error to `update.log`. Fix it and push again.
+
+Guard rails worth knowing:
+
+- The updater only fast-forwards. If you ever edit files *on this Mac*, the pull
+  stops and logs `ABORT: uncommitted local changes` until the tree is clean
+  (`git checkout .`).
+- Local-only state (`.env`, `data.json`, `challenge.json`, the logs) is
+  gitignored, so a pull never touches your stats or token.
+
+### After editing `bot.py` locally
 
 Restart the bot to pick up your changes. Easiest: **double-click `restart-bot.command`**.
 
