@@ -1,0 +1,192 @@
+# Terry Crews Workout Bot
+
+A Discord bot that tracks pushups/pullups/situps/squats, hands out badges, fruit rewards,
+and rare raffle-item drops, and cheers you on (or roasts you) with Terry-flavored
+encouragement.
+
+## Setup (macOS)
+
+The bot runs from a project-local virtual environment.
+
+```bash
+# One-time: create the venv and install dependencies
+python3 -m venv .venv
+./.venv/bin/python -m pip install -r requirements.txt
+```
+
+Add your Discord bot token to a `.env` file in this folder:
+
+```
+DISCORD_BOT_TOKEN=your_token_here
+WEBHOOK_URL=
+```
+
+Get the token from the [Discord Developer Portal](https://discord.com/developers/applications)
+→ your app → **Bot** → **Reset Token**.
+
+## Running manually
+
+Always use the venv's Python (not the system/conda `python`):
+
+```bash
+./.venv/bin/python bot.py
+```
+
+## Auto-start on login (recommended)
+
+A macOS **LaunchAgent** starts the bot automatically every time you log in,
+restarts it if it crashes, and writes logs to `bot.log`.
+
+- **LaunchAgent file:** `~/Library/LaunchAgents/com.bcasey.terrybot.plist`
+- **Logs:** `bot.log` in this folder
+
+The bot only runs while you're logged in — it stops on logout/shutdown and
+comes back on next login. For always-on hosting you'd need a dedicated server.
+
+### Sleep behavior
+
+The LaunchAgent wraps the bot in `caffeinate -i`, which prevents the Mac from
+idle-sleeping for exactly as long as the bot is running. This keeps the Discord
+connection alive instead of dropping every time the machine dozes off.
+
+Caveats:
+
+- **Closing the lid still sleeps the Mac.** `caffeinate -i` only blocks *idle*
+  sleep, not lid-close or manual sleep.
+- It costs battery. To disable, remove the `caffeinate` and `-i` entries from
+  `ProgramArguments` in the plist, then restart the bot.
+
+Confirm it's actively holding sleep off:
+
+```bash
+pmset -g assertions | grep caffeinate
+```
+
+While the Mac *is* asleep the bot cannot stay connected — sleep shuts down the
+network stack. On wake, discord.py reconnects automatically and any reps logged
+in the meantime are caught up on the next process start.
+
+### Everyday commands
+
+Check it's running:
+
+```bash
+launchctl list | grep terrybot
+```
+
+Watch live logs:
+
+```bash
+tail -f bot.log
+```
+
+Stop it (until next login):
+
+```bash
+launchctl unload ~/Library/LaunchAgents/com.bcasey.terrybot.plist
+```
+
+Start it again:
+
+```bash
+launchctl load ~/Library/LaunchAgents/com.bcasey.terrybot.plist
+```
+
+Turn off auto-start permanently: run the `unload` command above, then delete
+`~/Library/LaunchAgents/com.bcasey.terrybot.plist`.
+
+### After editing `bot.py`
+
+Restart the bot to pick up your changes. Easiest: **double-click `restart-bot.command`**.
+
+Or from the terminal:
+
+```bash
+launchctl unload ~/Library/LaunchAgents/com.bcasey.terrybot.plist
+launchctl load ~/Library/LaunchAgents/com.bcasey.terrybot.plist
+```
+
+## Bot commands
+
+Type these in the tracked Discord channel:
+
+| Command        | What it does                                      |
+| -------------- | ------------------------------------------------- |
+| `<number> <exercise>` | Log reps, e.g. `50 pushups`, `20 u`, `-10 situps` |
+| `!challenge p\|u\|s\|q` | Challenge Terry head-to-head for 12 hours  |
+| `!challenge status` | Terry's current total, time left, live standings |
+| `!leaderboard` | Top 10 by total pushups                           |
+| `!me`          | Your totals, today's counts, badges, and fruits   |
+| `!badges`      | Your full badge collection                        |
+| `!items`       | Everyone's collected raffle items                 |
+| `!droprates`   | Raffle drop rates by tier                         |
+
+Logging accepts shorthand: `p` = pushups, `u` = pullups, `s` = situps, `q` = squats
+(e.g. `10q` is 10 squats).
+Negative numbers correct mistakes (e.g. `-10 pushups`).
+
+Every rep rolls for raffle items, but not all reps are worth the same: situps roll
+at **60%** of a pullup's chance (`EXERCISE_DROP_WEIGHTS` in `bot.py`). Pushups,
+pullups, and squats are full value.
+
+## Files
+
+| File                    | Purpose                                    |
+| ----------------------- | ------------------------------------------ |
+| `bot.py`                | The bot                                    |
+| `data.json`             | Persisted user stats (auto-created/updated) |
+| `.env`                  | Secrets — your bot token (not committed)   |
+| `requirements.txt`      | Python dependencies                        |
+| `restart-bot.command`   | Double-click to restart the bot            |
+| `bot.log`               | Runtime logs                               |
+
+## Challenge mode
+
+`!challenge p` (or `u` / `s` / `q`) throws down against Terry.
+
+- **Cutoff:** Terry refuses any challenge started **after noon Eastern**, so a
+  12-hour challenge always resolves by midnight ET.
+- **One at a time, everyone joins.** A challenge is global. While it's live,
+  anyone who logs that exercise is automatically competing — no signup. A second
+  `!challenge` gets a voice line telling you to jump into the current one.
+- **Terry's target is secret**, randomized 200–600. You never see the number.
+  You infer it from his batch sizes: he opens at ~30 reps and grinds down to
+  ~10 as he gasses out, with voice lines that get progressively more pathetic.
+  He always finishes exactly his target by the deadline.
+- **Beat his total** (strictly greater) to win. Ties go to Terry.
+- **`!challenge status`** shows Terry's current count, time remaining, and who's
+  ahead — without revealing his target.
+
+### Mega Rares
+
+Beating Terry is the *only* way to get these. They cannot drop from reps at any
+rate — they live outside `RAFFLE_ITEMS` entirely, so `roll_raffle_items` is
+structurally incapable of producing them.
+
+Each item rolls **once per Terry defeat — not per rep**:
+
+| Tier       | Rate           | Items                                              |
+| ---------- | -------------- | -------------------------------------------------- |
+| Mega Rare  | 1 in 50/defeat | 🏆 Terry's Genuine Respect, 🎖️ Certificate of Terry's Defeat, 😭 A Vial of Terry's Tears |
+| Ultra Rare | 1 in 100/defeat | 👑 The Crown Terry Handed Over, 🥇 Terry's Very Last Rep |
+
+Rolls are independent, so a single defeat can theoretically yield more than one.
+Overall odds per defeat: **~7.6%** of getting anything, **~0.25%** of two or more.
+
+State lives in `challenge.json` (separate from `data.json`, whose top-level keys
+must stay user IDs). It is deleted when a challenge resolves.
+
+### Sleep and challenges
+
+Terry's whole 12-hour rep schedule is precomputed at `!challenge` time, so sleep
+can't cheat you. If the Mac is asleep when reps were due, the ticker sweeps up
+every missed batch on wake and posts one consolidated catch-up message. Terry
+always reaches his target regardless of downtime, and the deadline stays
+wall-clock.
+
+## Notes for future edits
+
+`on_ready` fires again on **every gateway reconnect**, not just at startup. The
+`startup_done` flag in `bot.py` gates the channel catch-up so it runs once per
+process — without it, every sleep/wake cycle re-announces and re-scans the
+channel. Keep that guard in place if you add more startup logic.

@@ -1,0 +1,9 @@
+.env
+__pycache__/
+.venv/
+*.pyc
+data.json
+bot.log
+bot.log.old
+challenge.json
+.claude/settings.local.json
