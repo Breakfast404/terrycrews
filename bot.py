@@ -633,7 +633,7 @@ startup_done = False
 @bot.event
 async def on_ready():
     global startup_done
-    print(f"Logged in as {bot.user}")
+    print(f"Logged in as {bot.user}", flush=True)
 
     if not challenge_tick.is_running():
         challenge_tick.start()
