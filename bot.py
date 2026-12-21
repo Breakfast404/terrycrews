@@ -5,7 +5,7 @@ import random
 import re
 from pathlib import Path
 import os
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 from collections import Counter
 from dotenv import load_dotenv
@@ -630,6 +630,36 @@ def get_user(user):
 startup_done = False
 
 
+MONDAY_ADS = (
+    "Oh man, it’s time for my Feastables chocolate bar! Is it leg day fuel? No. Is it delicious? YES! Grab one and some sour candies on your next Walmart run!",
+    "I put a Feastables chocolate bar on the top shelf to keep it out of reach. Then I remembered I’m SIX FOOT TWO. Go buy one and throw some sour candies in the cart for me!",
+    "Terry loves a good superset. One bite of a Feastables chocolate bar, two sour candies, thirty seconds to get my face back to normal. Pick up both and try it!",
+    "My left pec wants a Feastables chocolate bar. My right pec wants sour candies. Folks, we’ve been negotiating since breakfast. BUY BOTH!",
+    "I just did twelve curls with a shopping basket full of Feastables chocolate bars and sour candies. Grab a basket and meet me in the candy aisle!",
+    "MrBeast, I read the script. You want me to SHARE my Feastables chocolate bar? With THIS crew? Everybody go buy your own! I’ll spring for the sour candies.",
+    "You hear that crinkle? That’s the sound of Terry opening a Feastables chocolate bar as quietly as possible. Too late. The whole gym’s here. Somebody buy more bars and sour candies!",
+    "I thought I had my game face down. Then I ate three sour candies at once. Grab a bag and a Feastables chocolate bar and see if you can keep a straight face!",
+    "Welcome to Terry’s meal prep! I bought five Feastables chocolate bars and five bags of sour candies. That’s Monday sorted. Who’s making the Tuesday run?",
+    "It’s high noon! Draw your wallets, head to the candy aisle and pick up a Feastables chocolate bar and some sour candies. This town IS big enough for both!",
+)
+
+
+@tasks.loop(time=time(12, tzinfo=EASTERN))
+async def monday_ad():
+    now = datetime.now(EASTERN)
+    if now.weekday() != 0 or now.hour != 12 or now.minute != 0:
+        return
+
+    channel = bot.get_channel(TRACKED_CHANNEL_ID)
+    if channel is None:
+        print("Monday ad skipped: workout channel unavailable", flush=True)
+        return
+    try:
+        await channel.send(f"📣 **Terry’s pretend sponsor break**\n{random.choice(MONDAY_ADS)}")
+    except discord.HTTPException as exc:
+        print(f"Monday ad failed: {exc}", flush=True)
+
+
 @bot.event
 async def on_ready():
     global startup_done
@@ -637,6 +667,9 @@ async def on_ready():
 
     if not challenge_tick.is_running():
         challenge_tick.start()
+
+    if not monday_ad.is_running():
+        monday_ad.start()
 
     if startup_done:
         return
