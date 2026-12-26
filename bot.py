@@ -268,6 +268,12 @@ def normalize_user_data(user_data):
     user_data.setdefault("daily_situps", 0)
     user_data.setdefault("daily_squats", 0)
     user_data.setdefault("daily_date", "")
+    # The workout channel opened in May 2026. All pre-goal totals belong to 2026.
+    if "years" not in user_data:
+        user_data["years"] = {"2026": {
+            "reps": {key: user_data[key] for key in WORKOUT_REACTIONS},
+            "goals": {},
+        }}
     user_data.setdefault("badges", [])
     user_data.setdefault("fruits", {})
     user_data.setdefault("items", [])
@@ -409,7 +415,15 @@ def get_top_badges(user_data: dict) -> str:
     return " ".join(parts)
 
 
-def apply_workout(user_data: dict, exercise: str, amount: int) -> str:
+def year_record(user_data, when):
+    year = str(when.astimezone(EASTERN).year)
+    return user_data["years"].setdefault(year, {"reps": {}, "goals": {}})
+
+
+def apply_workout(user_data: dict, exercise: str, amount: int, when: datetime) -> str:
+    reps = year_record(user_data, when)["reps"]
+    reps[exercise] = max(0, reps.get(exercise, 0) + amount)
+
     field = exercise
     daily_field = f"daily_{exercise}"
 
@@ -547,7 +561,7 @@ def process_workout_message(message: discord.Message):
 
     amount, exercise = parsed
     user_data = get_user(message.author)
-    emoji = apply_workout(user_data, exercise, amount)
+    emoji = apply_workout(user_data, exercise, amount, message.created_at)
     response_text = get_workout_response(exercise, amount, user_data, message.author.name)
     return emoji, response_text
 
@@ -568,7 +582,7 @@ async def catch_up_channel(channel: discord.TextChannel):
 
         amount, exercise = parsed
         user_data = get_user(history_message.author)
-        emoji = apply_workout(user_data, exercise, amount)
+        emoji = apply_workout(user_data, exercise, amount, history_message.created_at)
         won_items = []
         if exercise in ("pullups", "pushups", "situps", "squats") and amount > 0:
             won_items = roll_raffle_items(amount, exercise, get_drop_multiplier(user_data))
@@ -836,6 +850,37 @@ async def send_challenge_status(ctx):
     await ctx.send("\n".join(lines))
 
 
+@bot.command()
+async def goal(ctx, *, target=""):
+    """Check yearly goals or set one with !goal 2000p."""
+    now = datetime.now(EASTERN)
+    user_data = get_user(ctx.author)
+    record = year_record(user_data, now)
+    goals = record["goals"]
+    hint = "Set or update with `!goal 2000p` • p pushups • u pullups • s situps • q squats"
+    if target:
+        parsed = parse_workout_message(target)
+        if not parsed or not 1 <= parsed[0] <= 999_999_999:
+            await ctx.send(f"Choose a target from 1 to 999,999,999 reps. {hint}")
+            return
+        amount, exercise = parsed
+        goals[exercise] = amount
+        save_data(data)
+
+    lines = [f"🎯 **{now.year} goals for {ctx.author.display_name}**"]
+    for key, emoji in WORKOUT_REACTIONS.items():
+        count = record["reps"].get(key, 0)
+        label = f"{emoji} **{key.title()}**"
+        if key not in goals:
+            lines.append(f"{label} • {count:,} reps • No goal set")
+            continue
+        total = goals[key]
+        status = "✅ Goal reached!" if count >= total else f"{total - count:,} left"
+        lines.append(f"{label} • {count:,} / {total:,} ({count * 100 // total}%) • {status}")
+    lines.append(hint)
+    await ctx.send("\n".join(lines), allowed_mentions=discord.AllowedMentions.none())
+
+
 @bot.command(name="challenge")
 async def challenge_cmd(ctx, exercise: str = ""):
     global active_challenge
@@ -891,7 +936,7 @@ async def on_message(message):
     amount, exercise = parsed
     user_data = get_user(message.author)
     before_daily = user_data[f"daily_{exercise}"]
-    emoji = apply_workout(user_data, exercise, amount)
+    emoji = apply_workout(user_data, exercise, amount, message.created_at)
     after_daily = user_data[f"daily_{exercise}"]
 
     if active_challenge:
