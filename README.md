@@ -231,3 +231,17 @@ wall-clock.
 `startup_done` flag in `bot.py` gates the channel catch-up so it runs once per
 process — without it, every sleep/wake cycle re-announces and re-scans the
 channel. Keep that guard in place if you add more startup logic.
+
+## Sending messages as Terry
+
+DM Terry from the Discord application owner's account. These commands are
+ignored in servers and for other users.
+
+- `!say Nice work today!` posts to the tracked workout channel.
+- `!send 1503413791231316038 Nice work today!` targets a server text channel
+  by ID. Enable Developer Mode in Discord's Advanced settings, then right-click
+  the destination channel and choose Copy Channel ID.
+
+Both you and Terry need permission to view and post in the destination.
+Terry sends the text under his bot account without pinging mentions and DMs
+you a link to the posted message. Attachments are not forwarded.

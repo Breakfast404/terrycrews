@@ -919,6 +919,66 @@ async def challenge_cmd(ctx, exercise: str = ""):
     )
 
 
+def owner_dm():
+    async def allowed(ctx):
+        return ctx.guild is None and await bot.is_owner(ctx.author)
+
+    return commands.check(allowed)
+
+
+async def relay_message(ctx, channel_id, text):
+    channel = bot.get_channel(channel_id)
+    if not isinstance(channel, discord.TextChannel):
+        await ctx.send("I couldn't find that server text channel. Copy its channel ID and try again.")
+        return
+
+    try:
+        member = channel.guild.get_member(ctx.author.id) or await channel.guild.fetch_member(ctx.author.id)
+        for sender in (member, channel.guild.me):
+            permissions = channel.permissions_for(sender)
+            if not (permissions.view_channel and permissions.send_messages):
+                await ctx.send("We both need permission to view and post in that channel.")
+                return
+        posted = await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+    except discord.NotFound:
+        await ctx.send("I couldn't find the channel or your membership in that server.")
+    except discord.Forbidden:
+        await ctx.send("Discord denied access to that server or channel.")
+    except discord.HTTPException:
+        await ctx.send("I couldn't confirm delivery. Check the channel before retrying.")
+    else:
+        await ctx.send(f"Sent to {channel.guild.name} / #{channel.name}: {posted.jump_url}",
+                       allowed_mentions=discord.AllowedMentions.none())
+
+
+@bot.command(hidden=True)
+@owner_dm()
+async def say(ctx, *, message=""):
+    """Post to the workout channel from an owner DM."""
+    if not message.strip():
+        await ctx.send("Usage: !say <message>")
+        return
+    await relay_message(ctx, TRACKED_CHANNEL_ID, message)
+
+
+@bot.command(name="send", hidden=True)
+@owner_dm()
+async def send_to_channel(ctx, *, destination_and_message=""):
+    """Post to a specific server text channel from an owner DM."""
+    parts = destination_and_message.split(maxsplit=1)
+    if len(parts) != 2 or not re.fullmatch(r"[0-9]{15,20}", parts[0]):
+        await ctx.send("Usage: !send <channel ID> <message>")
+        return
+    await relay_message(ctx, int(parts[0]), parts[1])
+
+
+@say.error
+@send_to_channel.error
+async def relay_error(ctx, error):
+    if not isinstance(error, commands.CheckFailure):
+        raise error
+
+
 @bot.event
 async def on_message(message):
     if message.author.bot:
