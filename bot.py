@@ -119,6 +119,7 @@ FRUIT_REWARDS = {
 # ---------------------------------------------------------------------------
 CHALLENGE_FILE = Path("challenge.json")
 EASTERN = ZoneInfo("America/New_York")
+GOAL_YEAR = 2027
 
 CHALLENGE_DURATION_HOURS = 12
 CHALLENGE_CUTOFF_HOUR = 12          # no new challenges after noon Eastern
@@ -268,12 +269,11 @@ def normalize_user_data(user_data):
     user_data.setdefault("daily_situps", 0)
     user_data.setdefault("daily_squats", 0)
     user_data.setdefault("daily_date", "")
-    # The workout channel opened in May 2026. All pre-goal totals belong to 2026.
-    if "years" not in user_data:
-        user_data["years"] = {"2026": {
-            "reps": {key: user_data[key] for key in WORKOUT_REACTIONS},
-            "goals": {},
-        }}
+    years = user_data.setdefault("years", {})
+    # Preserve targets entered before launch, but never carry over their reps.
+    if "2027" not in years:
+        early_goals = years.get("2026", {}).get("goals", {})
+        years["2027"] = {"reps": {}, "goals": early_goals.copy()}
     user_data.setdefault("badges", [])
     user_data.setdefault("fruits", {})
     user_data.setdefault("items", [])
@@ -415,14 +415,10 @@ def get_top_badges(user_data: dict) -> str:
     return " ".join(parts)
 
 
-def year_record(user_data, when):
-    year = str(when.astimezone(EASTERN).year)
-    return user_data["years"].setdefault(year, {"reps": {}, "goals": {}})
-
-
 def apply_workout(user_data: dict, exercise: str, amount: int, when: datetime) -> str:
-    reps = year_record(user_data, when)["reps"]
-    reps[exercise] = max(0, reps.get(exercise, 0) + amount)
+    if when.astimezone(EASTERN).year == GOAL_YEAR:
+        reps = user_data["years"][str(GOAL_YEAR)]["reps"]
+        reps[exercise] = max(0, reps.get(exercise, 0) + amount)
 
     field = exercise
     daily_field = f"daily_{exercise}"
@@ -852,10 +848,9 @@ async def send_challenge_status(ctx):
 
 @bot.command()
 async def goal(ctx, *, target=""):
-    """Check yearly goals or set one with !goal 2000p."""
-    now = datetime.now(EASTERN)
+    """Check 2027 goals or set one with !goal 2000p."""
     user_data = get_user(ctx.author)
-    record = year_record(user_data, now)
+    record = user_data["years"][str(GOAL_YEAR)]
     goals = record["goals"]
     hint = "Set or update with `!goal 2000p` • p pushups • u pullups • s situps • q squats"
     if target:
@@ -867,7 +862,7 @@ async def goal(ctx, *, target=""):
         goals[exercise] = amount
         save_data(data)
 
-    lines = [f"🎯 **{now.year} goals for {ctx.author.display_name}**"]
+    lines = [f"🎯 **{GOAL_YEAR} goals for {ctx.author.display_name}**"]
     for key, emoji in WORKOUT_REACTIONS.items():
         count = record["reps"].get(key, 0)
         label = f"{emoji} **{key.title()}**"

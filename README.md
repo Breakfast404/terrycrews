@@ -155,8 +155,8 @@ Type these in the tracked Discord channel:
 | `!challenge p\|u\|s\|q` | Challenge Terry head-to-head for 12 hours  |
 | `!challenge status` | Terry's current total, time left, live standings |
 | `!leaderboard` | Top 10 by total pushups                           |
-| `!goal` | Show this year's progress for all four exercises |
-| `!goal 2000p` | Set or replace a yearly target. Use p for pushups, u for pullups, s for situps, q for squats. Earlier reps this year count. Goals and progress start fresh January 1 Eastern. |
+| `!goal` | Show 2027 progress for all four exercises |
+| `!goal 2000p` | Set or replace a yearly target. Use p for pushups, u for pullups, s for situps, q for squats. Set targets in advance. Only workouts posted during 2027 Eastern time count, including reps logged before setting a target. |
 | `!me`          | Your totals, today's counts, badges, and fruits   |
 | `!badges`      | Your full badge collection                        |
 | `!items`       | Everyone's collected raffle items                 |
